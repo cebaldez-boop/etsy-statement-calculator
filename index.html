@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="canonical" href="https://cebaldez-boop.github.io/etsy-statement-calculator/">
+<title>Free Etsy Statement Calculator: how much did your shop keep?</title>
+<meta name="description" content="Free Etsy statement calculator. Drop your monthly CSV and see what your shop kept after fees, ads, shipping labels and refunds. Nothing is uploaded.">
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:24px auto;padding:0 16px;color:#1c2321;background:#fff}
+#drop{border:2px dashed #2f6f5e;border-radius:12px;padding:28px;text-align:center}
+.big{font-size:40px;font-weight:700;margin:8px 0}table{width:100%;border-collapse:collapse;margin:12px 0}
+td,th{padding:6px 4px;border-bottom:1px solid #ddd;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.err{background:#fdecea;padding:12px;border-radius:8px}.warn{background:#fff6df;padding:8px 12px;border-radius:8px}
+small{color:#555}@media print{#drop,.noprint{display:none}}</style></head><body>
+<h1>Free Etsy Statement Calculator</h1>
+<p>See what your shop really kept. Your file stays on your computer. Nothing is uploaded.</p>
+<div id="drop"><p>Drop your monthly Etsy statement (.csv) here, or choose it:</p><input type="file" id="file" accept=".csv,text/csv"></div>
+<p class="noprint"><button id="demo">Try with example data</button></p>
+<div id="out" aria-live="polite"></div>
+<h2>How much did your Etsy shop really keep?</h2>
+<p>Your sales total is not your money. Etsy takes transaction, processing and listing fees. Ads, shipping labels and refunds come out too. Buyer sales tax goes in and out again.</p>
+<h3>How to get your statement</h3>
+<p>On Etsy.com, open Shop Manager, then Finances, then Monthly statements. Pick the year and month and select Generate CSV. Etsy emails you the download link. Use Etsy in English. (<a href="https://help.etsy.com/hc/en-us/articles/360016389113-How-to-Calculate-Your-Etsy-Payments-Deposit-Amount">Etsy Help</a>)</p>
+<h3>How this calculator adds it up</h3>
+<p>It adds the "Net" column of every line. It leaves out payouts, because money sent to your bank is not new money. It runs inside your browser, so your statement never leaves your computer.</p>
+<p><small>Not tax or accounting advice. Not affiliated with or endorsed by Etsy. Check the totals against your own statement.</small></p>
+<script id="core">
+function parseCSV(t){const rows=[];let r=[],c="",q=false;t=t.replace(/^\uFEFF/,"");
+for(let i=0;i<t.length;i++){const ch=t[i];
+ if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+ else if(ch=='"'&&c.trim()===""){q=true;c=""}else if(ch==","){r.push(c);c=""}
+ else if(ch=="\n"){r.push(c);rows.push(r);r=[];c=""}else if(ch!="\r")c+=ch}
+ if(q)throw new Error("The file is cut off: a quote is never closed. Download it again.");
+ if(c!==""||r.length){r.push(c);rows.push(r)}
+ return rows.filter(x=>x.some(v=>v.trim()!==""))}
+function money(s){s=String(s).trim();if(s===""||s==="--")return 0;
+ const neg=/^-|^\(/.test(s);let n=s.replace(/[^\d.,]/g,"");if(!/\d/.test(n))return NaN;
+ if(/,\d{1,2}$/.test(n))n=n.replace(/\./g,"").replace(",",".");else n=n.replace(/,/g,"");
+ const v=Number(n);return Number.isFinite(v)?Math.round(v*100)*(neg?-1:1):NaN}
+const KNOWN={Sale:"Sales",Refund:"Refunds",Fee:"Etsy fees",Marketing:"Advertising",Shipping:"Shipping labels",Tax:"Buyer sales tax removed",VAT:"VAT on Etsy fees"};
+function summarize(text){const rows=parseCSV(text);
+ if(rows.length<2)throw new Error("This file has no rows. Download the monthly statement again.");
+ const h=rows[0].map(x=>x.trim().toLowerCase()),ix={};
+ for(const k of ["date","type","title","currency","net"]){ix[k]=h.indexOf(k);
+  if(ix[k]<0)throw new Error('Column "'+k+'" is missing. Use the monthly statement CSV, downloaded with Etsy in English.')}
+ const by={},unknown=new Set(),cur=new Set(),seen=new Set();let total=0,used=0,dups=0,deposits=0;
+ rows.slice(1).forEach((r,i)=>{const get=k=>(r[ix[k]]||"").trim();
+  if(r.length<h.length-1)throw new Error("Line "+(i+2)+" has missing columns. The file may be damaged.");
+  const type=get("type");if(type==="Deposit"){deposits++;return}
+  const v=money(get("net"));if(Number.isNaN(v))throw new Error("Line "+(i+2)+": cannot read the amount \""+get("net")+"\".");
+  const key=r.join("|");if(seen.has(key))dups++;seen.add(key);
+  cur.add(get("currency"));const label=KNOWN[type]||("Other: "+(type||"blank"));if(!KNOWN[type])unknown.add(type||"blank");
+  by[label]=(by[label]||0)+v;total+=v;used++});
+ if(cur.size>1)throw new Error("The file mixes currencies ("+[...cur].join(", ")+"). Use one statement at a time.");
+ if(!used)throw new Error("Only payouts found. There are no sales or fees to add up.");
+ const check=Object.values(by).reduce((a,b)=>a+b,0);
+ if(check!==total)throw new Error("Internal check failed. Do not use this result.");
+ return {by,total,used,deposits,dups,unknown:[...unknown],currency:[...cur][0]||""}}
+</script>
+<script>
+const $=id=>document.getElementById(id);let last=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function show(){if(!last)return;const d=last,f=v=>(v/100).toLocaleString("en-US",{minimumFractionDigits:2})+" "+esc(d.currency);
+ let h="<p>What your shop kept</p><div class=big>"+f(d.total)+"</div>";
+ h+="<p><a href='https://3412149138870.gumroad.com/l/jbmapk?utm_source=free-calculator'>See every fee by type, subtract product cost and save a PDF (US$ 9)</a></p>";
+ h+="<p><small>"+d.used+" lines added up. "+d.deposits+" payout line(s) left out, because a payout is not new money.</small></p>";
+ if(d.unknown.length)h+="<p class=warn>New line types, shown as Other: "+esc(d.unknown.join(", "))+". Please check them.</p>";
+ if(d.dups)h+="<p class=warn>"+d.dups+" lines are exact copies of another line. This can be normal. Do not join the same month twice.</p>";
+ $("out").innerHTML=h}
+function run(t){try{last=summarize(t);show()}catch(e){last=null;$("out").innerHTML="<p class=err>"+esc(e.message)+"</p>"}}
+const read=f=>f&&f.text().then(run);
+$("file").onchange=e=>read(e.target.files[0]);
+$("drop").ondragover=e=>e.preventDefault();$("drop").ondrop=e=>{e.preventDefault();read(e.dataTransfer.files[0])};
+$("demo").onclick=()=>run('Date,Type,Title,Info,Currency,Amount,"Fees & Taxes",Net\n"March 28, 2025",Deposit,"$40.00 sent",,USD,--,--,--\n"March 9, 2025",Sale,Payment for Order #1,,USD,$100.00,--,$100.00\n"March 9, 2025",Fee,Transaction fee,Order #1,USD,--,-$6.50,-$6.50\n"March 9, 2025",Fee,Processing fee,Order #1,USD,--,-$3.25,-$3.25\n"March 10, 2025",Marketing,Etsy Ads,,USD,--,-$5.00,-$5.00\n"March 11, 2025",Shipping,Label,Order #1,USD,--,-$8.44,-$8.44\n');
+</script></body></html>
